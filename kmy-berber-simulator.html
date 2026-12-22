@@ -1,0 +1,264 @@
+<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>KMY Berber Simulator</title>
+<meta name="claude:search" content="Telefonda oynanan birinci şahıs 3D berber oyunu. Müşteri çağırır, saç ve sakal keser, para kazanıp dükkânı geliştirirsin. Siyah ve kırmızı arayüz; barber shop simulator.">
+<style>
+*{box-sizing:border-box;margin:0;user-select:none;-webkit-user-select:none;touch-action:none}
+body{background:#000;color:#eee;font:13px system-ui,sans-serif;overflow:hidden}canvas{display:block}
+div.p{position:fixed;background:#141416dd;border:1px solid #444;border-radius:8px;padding:6px 9px}
+#logo{top:calc(6px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);font-weight:900;white-space:nowrap;border-bottom:3px solid #d11f2d}
+#st{top:calc(44px + env(safe-area-inset-top));left:6px}#task{top:calc(44px + env(safe-area-inset-top));right:6px;max-width:55%}
+#x{position:fixed;left:50%;top:50%;width:14px;height:14px;margin:-7px;border:2px solid #fff;border-radius:50%}
+#joy{position:fixed;left:18px;bottom:96px;width:110px;height:110px;border-radius:50%;background:#2226;border:2px solid #777}
+#knob{position:absolute;left:33px;top:33px;width:40px;height:40px;border-radius:50%;background:#d11f2d;pointer-events:none}
+button{font:700 13px system-ui;color:#fff;background:#222226;border:1px solid #555;border-radius:8px;padding:9px 11px}
+button.on{background:#d11f2d}#use,#act{position:fixed;right:14px;width:88px;height:64px;border-radius:32px}
+#use{bottom:96px;background:#d11f2d}#act{bottom:170px}
+#tools{position:fixed;left:0;right:0;bottom:calc(8px + env(safe-area-inset-bottom));display:flex;gap:5px;overflow-x:auto;padding:0 6px;touch-action:pan-x}
+#tools button{flex:none;height:52px;touch-action:pan-x}
+#shopb{position:fixed;right:14px;bottom:244px}
+#shop{left:8%;right:8%;top:18%;max-height:62%;overflow:auto;touch-action:pan-y;display:none;z-index:2}
+#shop button{display:block;width:100%;margin:6px 0;touch-action:pan-y}
+#msg{left:50%;top:60%;transform:translateX(-50%);width:80%;text-align:center;display:none}
+#talk{position:fixed;left:50%;transform:translateX(-50%);bottom:232px;display:none;background:#d11f2d}#dlg{left:8px;right:8px;bottom:150px;z-index:1;display:none}#dlg button{display:block;width:100%;min-height:46px;margin-top:6px}@media(orientation:portrait){#task,#st{font-size:11px}#task{max-width:52%}#logo{font-size:12px}#msg{top:27%}}</style></head><body>
+<div class="p" id="logo">KMY BERBER SIMULATOR</div><div class="p" id="st"></div><div class="p" id="task"></div>
+<div id="x"></div><div id="joy"><div id="knob"></div></div>
+<button id="shopb">Mağaza</button><button id="act">Çağır</button><button id="use">KULLAN</button>
+<div id="tools"></div><div class="p" id="shop"></div><div class="p" id="msg"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const T=THREE,$=i=>document.getElementById(i),V=(x,y,z)=>new T.Vector3(x,y,z),R=Math.random,pick=a=>a[R()*a.length|0];
+let S={money:0,done:0,sum:0,own:{}};try{Object.assign(S,JSON.parse(localStorage.kmy||'{}'))}catch(e){}
+const save=()=>{try{localStorage.kmy=JSON.stringify(S)}catch(e){}};
+const rn=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+rn.setPixelRatio(Math.min(devicePixelRatio,1.5));rn.setSize(innerWidth,innerHeight);
+rn.shadowMap.enabled=true;rn.shadowMap.type=T.PCFSoftShadowMap;rn.toneMapping=T.ACESFilmicToneMapping;rn.outputEncoding=T.sRGBEncoding;
+document.body.prepend(rn.domElement);
+const sc=new T.Scene(),cam=new T.PerspectiveCamera(68,innerWidth/innerHeight,.05,40);sc.background=new T.Color(0x0c0c0e);
+onresize=()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();rn.setSize(innerWidth,innerHeight)};
+const cube=new T.WebGLCubeRenderTarget(256),cc=new T.CubeCamera(.1,20,cube);cc.position.set(0,1.5,-2.6);sc.add(cc);
+const M=(c,r=.7,m=0,o={})=>new T.MeshStandardMaterial(Object.assign({color:c,roughness:r,metalness:m},o));
+const chrome=M(0xdddddd,.18,1,{envMap:cube.texture}),black=M(0x111113,.35),red=M(0x8c101b,.4),wood=M(0x3a2418,.5),white=M(0xeeeeee,.25);
+function add(g,m,x,y,z,p=sc){const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o}
+const box=(w,h,d,m,x,y,z,p)=>add(new T.BoxGeometry(w,h,d),m,x,y,z,p);
+const cyl=(a,b,h,m,x,y,z,p)=>add(new T.CylinderGeometry(a,b,h,20),m,x,y,z,p);
+const ball=(r,m,x,y,z,p)=>add(new T.SphereGeometry(r,24,18),m,x,y,z,p);
+function canvasTex(w,h,f){const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'));const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;return t}
+// dükkân
+const floorT=canvasTex(256,256,g=>{for(let i=0;i<4;i++){g.fillStyle=(i==0||i==3)?'#b9b6b0':'#3b3b40';g.fillRect((i%2)*128,(i>>1)*128,128,128)}});
+floorT.wrapS=floorT.wrapT=T.RepeatWrapping;floorT.repeat.set(5,5);
+box(8,.1,8,M(0xffffff,.22,.1,{map:floorT}),0,-.05,0);
+box(8,3.2,.1,M(0x232327),0,1.6,-4);for(const[w,h,x,y]of[[5.3,3.2,-1.35,1.6],[1.7,3.2,3.15,1.6],[1,.9,1.8,2.75]])box(w,h,.1,M(0x232327),x,y,4);box(.1,3.2,8,M(0x3a1418),-4,1.6,0);box(.1,3.2,8,M(0x2b2b30),4,1.6,0);box(8,.1,8,M(0x151517),0,3.25,0);
+const mirror=M(0xbfc6cc,.02,1,{envMap:cube.texture});
+for(const x of[-2.2,0,2.2]){box(1.5,1.7,.05,M(0xc8a24a,.3,1),x,1.85,-3.93);box(1.4,1.6,.05,mirror,x,1.85,-3.9);box(1.2,.04,.06,M(0,1,0,{emissive:0xff2233}),x,2.75,-3.9)}
+box(6.6,.08,.55,black,0,.9,-3.68);box(6.6,.75,.45,wood,0,.45,-3.73);
+for(let i=0;i<22;i++)cyl(.035,.04,.1+R()*.14,M(pick([0x8c101b,0x223344,0xc8a24a,0xeeeeee]),.15,.3),-3+i*.29+(Math.abs(-3+i*.29)<.5?1:0),1.03,-3.65);
+function chair(x,col){const g=new T.Group();g.position.set(x,0,-2);sc.add(g);cyl(.34,.4,.08,chrome,0,.04,0,g);cyl(.08,.08,.42,chrome,0,.28,0,g);box(.66,.16,.6,col,0,.55,0,g);box(.62,.62,.12,col,0,.95,.33,g);for(const s of[-.38,.38]){box(.1,.07,.55,col,s,.8,0,g);box(.05,.2,.05,chrome,s,.66,-.2,g)}box(.4,.05,.2,chrome,0,.22,-.42,g);return g}
+chair(0,red);chair(-2.2,black);
+for(let i=0;i<3;i++){box(.6,.12,.6,red,3.4,.45,.2+i*.7);box(.1,.55,.6,red,3.72,.8,.2+i*.7);cyl(.03,.03,.4,chrome,3.4,.2,.2+i*.7)}
+box(.7,.8,.6,black,-3.5,.4,.5);cyl(.25,.18,.14,white,-3.45,.87,.5);cyl(.02,.02,.3,chrome,-3.7,1,.5);box(.5,.15,.6,red,-2.9,.5,.5);
+const tv=canvasTex(256,144,g=>{g.fillStyle='#500a10';g.fillRect(0,0,256,144);g.fillStyle='#fff';g.font='900 34px sans-serif';g.textAlign='center';g.fillText('KMY',128,65);g.fillText('BERBER',128,105)});
+box(.06,.8,1.4,black,3.93,2.1,-1.6);add(new T.PlaneGeometry(1.3,.72),new T.MeshBasicMaterial({map:tv}),3.89,2.1,-1.6).rotation.y=-Math.PI/2;
+box(1.1,.34,.25,white,-2.4,2.75,3.8);for(let j=0;j<2;j++){box(.3,.04,1.6,wood,-3.82,1.4+j*.5,-1.8);for(let i=0;i<5;i++)cyl(.06,.06,.22,i%2?white:red,-3.82,1.53+j*.5,-2.4+i*.3)}
+const door=new T.Group();door.position.set(1.3,0,4);sc.add(door);box(1,2.3,.05,M(0x88aabb,.05,.5,{transparent:true,opacity:.4}),.5,1.15,0,door);box(.04,.3,.1,chrome,.85,1.1,0,door);box(3,.05,2,M(0x333338),1.8,-.05,5);
+sc.add(new T.HemisphereLight(0xfff4e8,0x302020,.65));
+const sp=new T.SpotLight(0xfff0dd,.9,12,1.1,.5);sp.position.set(1,3.1,0);sp.target.position.set(0,0,-2);sp.castShadow=true;sp.shadow.mapSize.set(1024,1024);sp.shadow.bias=-.0005;sc.add(sp,sp.target);
+for(const x of[-2.5,2.5]){const l=new T.PointLight(0xffd9b0,.45,7);l.position.set(x,2.8,-2);sc.add(l)}
+function decor(){if(S.own.decor)for(const x of[-3.5,3.5]){cyl(.22,.16,.4,black,x,.2,-3);for(let i=0;i<14;i++)ball(.13,M(0x2f6b35),x+R()*.3-.15,.55+R()*.5,-3+R()*.3-.15)}
+if(S.own.gold)chair(2.2,M(0xc8a24a,.3,.9,{envMap:cube.texture}));
+if(S.own.big){box(2,.02,3,M(0x6e0d16),1,.01,1);const l=new T.PointLight(0xff2030,.8,8);l.position.set(0,2.8,2.5);sc.add(l)}}
+decor();
+// saç: her tel bir InstancedMesh örneği
+const H=.17,N=2600,sg=new T.CylinderGeometry(.25,1,1,3);sg.translate(0,.5,0);
+const dum=new T.Object3D(),UP=V(0,1,0),d=V(0,0,0),col=new T.Color();
+const fall=new T.InstancedMesh(sg,M(0x20140c,.8),900);fall.count=0;fall.frustumCulled=false;sc.add(fall);
+let bits=[],bi=0;
+function drop(p,len){const k=bi++%900;bits[k]={p,v:V(R()*.3-.15,R()*.2,R()*.3-.15),l:Math.min(len,.07),a:R()*6,on:true};fall.count=Math.min(bi,900)}
+function put(m,i,p,q,l,t){dum.position.copy(p);dum.quaternion.setFromUnitVectors(UP,q);dum.scale.set(t,l,t);dum.updateMatrix();m.setMatrixAt(i,dum.matrix)}
+const styles=[['Klasik kısa',.01,.04,1],['Asker tıraşı',.003,.012,1],['Fade',.003,.055,1],['Modern pompadour',.01,.075,3],['Uzun üst',.02,.095,5]];
+let C=null;
+function customer(){const g=new T.Group(),skin=M(pick([0xe8b996,0xc68e65,0x9a6846,0xf1c9a8]),.6),shirt=M(pick([0x24405e,0x555555,0x6b2d2d,0x2e5a46]));
+box(.42,.55,.26,shirt,0,.95,0,g);for(const s of[-.27,.27])box(.1,.5,.14,shirt,s,.94,0,g);const legs=[-.12,.12].map(x=>{const a=new T.Group(),b=new T.Group();a.position.set(x,.68,0);b.position.y=-.34;g.add(a);a.add(b);box(.15,.36,.15,black,0,-.17,0,a);box(.13,.34,.13,black,0,-.17,0,b);box(.15,.07,.24,wood,0,-.33,-.05,b);return[a,b]});
+cyl(.065,.07,.14,skin,0,1.28,0,g);const h=new T.Group();h.position.y=1.48;g.add(h);ball(H,skin,0,0,0,h);
+const ex=.045+R()*.02;for(const s of[-1,1]){ball(.023,white,s*ex,.015,-.155,h);ball(.011,black,s*ex,.015,-.176,h);box(.06,.012,.02,black,s*ex,.055,-.162,h);ball(.035,skin,s*H,0,0,h)}
+ball(.022+R()*.014,skin,0,-.03,-.17,h);const mouth=box(.05+R()*.04,.012,.02,red,0,-.082,-.165,h);if(R()<.4)box(.09,.018,.02,black,0,-.062,-.168,h);
+const hair=new T.InstancedMesh(sg,M(0xffffff,.55),N);hair.castShadow=true;hair.frustumCulled=false;h.add(hair);
+const base=new T.Color(pick([0x1a0f08,0x3b2413,0x6e4a25,0x0b0b0b,0x8a8580])),lvl=1+(S.done/3|0),st=pick(styles.filter(s=>s[3]<=lvl));
+const beard=R()<.6,L=[];
+while(L.length<N){const n=V(R()*2-1,R()*2-1,R()*2-1);if(n.length()>1)continue;n.normalize();let z;
+if(n.y>.62)z=1;else if(n.y>-.15&&(n.z>-.55||n.y>.45))z=0;else if(beard&&n.y<-.48&&n.y>-.93&&n.z<-.35)z=2;else continue;
+L.push({z,n,r:n.clone().multiplyScalar(H),len:z==1?st[2]+.03+R()*.02:z==0?st[1]+.025+R()*.015:.022+R()*.01,comb:0,wet:0,foam:0})}
+hair.instanceMatrix.setUsage(T.DynamicDrawUsage);
+g.position.set(1.8,0,5);sc.add(g);
+C={mouth,legs,g,h,hair,L,base,st,beard,state:'walk',path:[V(1.8,0,3),V(3.4,0,.9)],next:'wait',pen:0,dirty:true};
+L.forEach((_,i)=>hair.setColorAt(i,base));say('Müşteri: Selamünaleyküm!')}
+function drawHair(t){const{hair,L,base}=C;L.forEach((s,i)=>{const f=Math.max(s.wet*.75,s.comb*.55);
+d.copy(s.n).multiplyScalar(1-f);d.y-=f*(s.z==1?.1:.8);if(s.z==1)d.z+=f*.9;d.x+=Math.sin(t*3+i)*(blow>0?.35:.025);d.normalize();
+put(hair,i,s.r,d,Math.max(s.len,.001),.0026+(s.foam?.006:0));
+if(s.foam)col.setHex(0xf4f4f4);else col.copy(base).multiplyScalar(s.wet?.5:1);hair.setColorAt(i,col)});
+hair.instanceMatrix.needsUpdate=hair.instanceColor.needsUpdate=true;C.dirty=false}
+// araçlar
+const tools=['Makine','Makas','Tarak','Fön','Su spreyi','Köpük kabı','Ustura','Havlu','Fırça'];let tool=0,guard=0,cool=0,blow=0,using=false;
+const guards=[.003,.01,.02];
+function toolUI(){$('tools').innerHTML='';tools.forEach((n,i)=>{const b=document.createElement('button');b.textContent=i?n:'Makine '+guards[guard]*1000+' mm';b.className=i==tool?'on':'';b.onclick=()=>{if(i==0&&tool==0)guard=(guard+1)%3;tool=i;toolUI()};$('tools').appendChild(b)})}
+const held=new T.Group();cam.add(held);sc.add(cam);held.position.set(.13,-.13,-.34);
+box(.04,.14,.04,black,0,0,0,held);box(.05,.02,.03,chrome,0,.08,0,held);
+const ray=new T.Ray(),hit=V(0,0,0),centre=V(0,0,0);
+function apply(){if(!C||C.state!='cut')return say('Önce müşteriyi koltuğa çağır.');
+ray.origin.copy(cam.position);cam.getWorldDirection(ray.direction);C.h.getWorldPosition(centre);
+if(cam.position.distanceTo(centre)>1.7||!ray.intersectSphere(new T.Sphere(centre,H+.05),hit))return say('Yaklaş ve nişanı saça ya da sakala getir.');
+C.h.worldToLocal(hit).setLength(H);let dry=0;
+for(const s of C.L){if(s.r.distanceTo(hit)>.075)continue;
+if(tool<2&&s.z<2){const to=tool==0?guards[guard]:Math.max(.012,s.len-.008);if(s.len>to+.001){if(R()<.3)drop(C.h.localToWorld(s.r.clone()),s.len-to);s.len=to}}
+if(tool==2)s.comb=1;if(tool==3){s.wet=0;s.comb=Math.min(1,s.comb+.1);blow=.4}
+if(tool==4)s.wet=1;if(tool==8&&s.z==2)s.foam=1;
+if(tool==6&&s.z==2){if(s.foam){drop(C.h.localToWorld(s.r.clone()),s.len);s.len=.001;s.foam=0}else dry=1}
+if(tool==7)s.foam=s.wet=0}
+if(dry){C.pen=Math.min(20,C.pen+1);say('Kuru tıraş can yakıyor! Önce köpük sür.')}C.dirty=true}
+function score(){const e=[0,0,0],n=[0,0,0],goal=[C.st[1],C.st[2],.001];let comb=0;
+for(const s of C.L){const g=goal[s.z];e[s.z]+=Math.max(0,1-Math.abs(s.len-g)/(s.z==2?.015:.02));n[s.z]++;comb+=s.comb}
+const p=e.map((v,i)=>n[i]?Math.round(v/n[i]*100):null);const a=p.filter(v=>v!==null);
+return{p,total:Math.max(0,Math.round(a.reduce((x,y)=>x+y)/a.length*.9+comb/C.L.length*10-C.pen))}}
+function action(){if(!C)return;
+if(C.state=='wait'){C.state='walk';C.path=[V(1,0,-.8),V(.8,0,-2),V(0,0,-2)];C.next='cut'}
+else if(C.state=='cut'){const s=score().total,pay=Math.round((80+s*2)*(S.own.gold?1.2:1)*(S.own.big?1.25:1)*(s<40?.3:1));
+S.money+=pay;S.done++;S.sum+=s;save();say(`Puan ${s}/100 ${'★'.repeat(Math.max(1,Math.round(s/20)))}<br>Ödeme: ${pay} ₺`);
+C.state='walk';C.path=[V(1,0,-.8),V(1.8,0,3),V(1.8,0,5)];C.next='gone'}}
+const items=[['pro','Geniş bıçaklı pro makine ve makas',500],['decor','Bitki dekorasyonu (+memnuniyet)',300],['gold','Altın berber koltuğu (+%20 kazanç)',900],['big','Dükkân büyütme: VIP alanı (+%25)',2000]];
+function shop(){const e=$('shop');e.innerHTML='<b>Mağaza</b>';items.forEach(([k,n,p])=>{const b=document.createElement('button');b.textContent=n+(S.own[k]?' ✓':' · '+p+' ₺');b.disabled=!!S.own[k];b.onclick=()=>{if(S.money<p)return say('Paran yetmiyor.');S.money-=p;S.own[k]=1;save();location.reload()};e.appendChild(b)});
+const x=document.createElement('button');x.textContent='Kapat';x.onclick=()=>e.style.display='none';e.appendChild(x)}
+$('shopb').onclick=()=>{if(C&&C.state=='cut')return say('Kesim bitince alışveriş yap.');shop();$('shop').style.display='block'};
+let mt;function say(t){const e=$('msg');e.innerHTML=t;e.style.display='block';clearTimeout(mt);mt=setTimeout(()=>e.style.display='none',3500)}
+// kontroller
+let yaw=0,pit=-.12,mx=0,my=0,jid=null,lid=null,lx,ly;const pos=V(0,1.65,-.5),joy=$('joy');
+function jm(e){const r=joy.getBoundingClientRect();let x=(e.clientX-r.left-55)/40,y=(e.clientY-r.top-55)/40,l=Math.max(1,Math.hypot(x,y));mx=x/l;my=y/l;$('knob').style.transform=`translate(${mx*35}px,${my*35}px)`}
+joy.onpointerdown=e=>{jid=e.pointerId;joy.setPointerCapture(jid);jm(e)};joy.onpointermove=e=>{if(e.pointerId==jid)jm(e)};
+joy.onpointerup=joy.onpointercancel=()=>{jid=null;mx=my=0;$('knob').style.transform=''};
+const cv=rn.domElement;cv.onpointerdown=e=>{if(lid===null){lid=e.pointerId;lx=e.clientX;ly=e.clientY;cv.setPointerCapture(lid)}};
+cv.onpointermove=e=>{if(e.pointerId!=lid)return;yaw-=(e.clientX-lx)*.005*sens;pit=Math.max(-1.2,Math.min(1,pit-(e.clientY-ly)*.004));lx=e.clientX;ly=e.clientY};
+cv.onpointerup=cv.onpointercancel=e=>{if(e.pointerId==lid)lid=null};
+const u=$('use');u.onpointerdown=e=>{u.setPointerCapture(e.pointerId);using=true;cool=0};u.onpointerup=u.onpointercancel=()=>using=false;
+$('act').onclick=action;oncontextmenu=e=>e.preventDefault();
+let last=0,frame=0,ui=0;
+function loop(ms){const t=ms/1000,dt=Math.min(.05,t-last);last=t;
+const sn=Math.sin(yaw),cs=Math.cos(yaw);pos.x+=(mx*cs+my*sn)*dt*1.5;pos.z+=(my*cs-mx*sn)*dt*1.5;
+pos.x=Math.max(-3.2,Math.min(3,pos.x));pos.z=Math.max(-3.3,Math.min(3.6,pos.z));
+if(C&&C.state!='walk'){const dx=pos.x-C.g.position.x,dz=pos.z-C.g.position.z,l=Math.hypot(dx,dz)||1;if(l<.45){pos.x=C.g.position.x+dx/l*.45;pos.z=C.g.position.z+dz/l*.45}}
+cam.position.copy(pos);cam.rotation.set(pit,yaw,0,'YXZ');
+if(C&&C.state=='walk'){const g=C.g,to=C.path[0],v=to.clone().sub(g.position);if(v.length()<.04){C.path.shift();if(!C.path.length){C.state=C.next;g.rotation.y=C.state=='wait'?Math.PI/2:0;g.position.y=0;
+if(C.state=='gone'){sc.remove(g);C.hair.dispose();C=null;setTimeout(customer,2500)}}}else{g.rotation.y=Math.atan2(-v.x,-v.z);g.position.add(v.setLength(Math.min(v.length(),dt*1.3)));g.position.y=Math.abs(Math.sin(t*8))*.025}}
+cool-=dt;blow-=dt;if(using&&cool<=0){cool=S.own.pro?.07:.14;apply()}
+held.visible=!!C;held.position.x=.13+(using&&tool==0?R()*.006:0);held.rotation.z=using?.5:0;
+if(C&&(C.dirty||frame%3==0))drawHair(t);
+bits.forEach((b,i)=>{if(!b.on)return;b.v.y-=3*dt;b.v.multiplyScalar(.97);b.p.addScaledVector(b.v,dt);b.a+=dt*5;if(b.p.y<.006){b.p.y=.006;b.on=false;b.a=Math.PI/2}
+dum.position.copy(b.p);dum.rotation.set(b.a,b.a*.7,b.on?0:.1);dum.scale.set(.0028,b.l,.0028);dum.updateMatrix();fall.setMatrixAt(i,dum.matrix);fall.instanceMatrix.needsUpdate=true});
+if(++ui%12==0){const avg=S.done?Math.round(S.sum/S.done):100;
+$('st').innerHTML=`${S.money} ₺<br>Memnuniyet %${Math.min(100,avg+(S.own.decor?5:0))}<br>Seviye ${1+(S.done/3|0)}`;
+let h='Sıradaki müşteri geliyor';if(C){const q=score();h=`<b>${C.st[0]}</b><br>Yan ${C.st[1]*1000} mm: %${q.p[0]}<br>Üst ${C.st[2]*1000} mm: %${q.p[1]}`+(C.beard?`<br>Sakal tıraşı: %${q.p[2]}`:'')}$('task').innerHTML=h;
+$('act').textContent=C&&C.state=='cut'?'Bitir':'Çağır';$('act').style.opacity=C&&C.state!='walk'?1:.4}
+if(frame++%90==0){mirror.visible=false;cc.update(rn,sc);mirror.visible=true}
+rn.render(sc,cam);requestAnimationFrame(loop)}
+
+let sens=1,sound=S.mute!=1,loaded=0,inMenu=true,AC,hum;S.name=S.name||'KMY BARBER';S.at=S.at||{};S.hide=S.hide||{};
+function tone(f,dur,type='square',vol=.04){if(!sound||!window.AudioContext)return;AC=AC||new AudioContext();const o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.value=f;g.gain.value=vol*(S.vol??1);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+dur);o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+dur)}
+function talk(t){if(sound&&window.speechSynthesis){const u=new SpeechSynthesisUtterance(t);u.lang='tr-TR';speechSynthesis.cancel();speechSynthesis.speak(u)}if(C)C.talk=2}
+const say0=say;say=t=>{say0(t);if(t.startsWith('Müşteri'))talk(t.slice(9))};
+// tabelalar
+const signs=[];function sign(x,y,z,ry){const t=canvasTex(512,80,()=>{});const m=add(new T.PlaneGeometry(2.6,.4),new T.MeshBasicMaterial({map:t}),x,y,z);m.rotation.y=ry;signs.push(t)}
+function naming(){for(const t of signs){const g=t.image.getContext('2d');g.fillStyle='#111';g.fillRect(0,0,512,80);g.fillStyle='#e02535';g.font='900 46px sans-serif';g.textAlign='center';g.fillText(S.name,256,56,490);t.needsUpdate=true}$('logo').textContent=S.name}
+sign(0,3.02,-3.88,0);sign(1.8,2.75,4.06,0);sign(1.8,2.75,3.93,Math.PI);
+// saat, çöp kutusu, havlu dolabı
+const clock=cyl(.22,.22,.04,white,-3.93,2.5,1.6);clock.rotation.z=Math.PI/2;box(.02,.16,.02,black,-3.9,2.56,1.6);box(.02,.02,.12,black,-3.9,2.5,1.65);
+cyl(.16,.13,.4,chrome,2.9,.2,-3.1);box(.8,1.4,.4,wood,-3.7,.7,2.4);for(let i=0;i<6;i++)box(.3,.12,.26,i%2?white:red,-3.55,.3+i*.2,2.4).position.x=-3.38;
+// eldeki aletler
+held.clear();const H3=tools.map(()=>{const g=new T.Group();held.add(g);return g}),B=(i,w,h,d,m,x=0,y=0,z=0)=>box(w,h,d,m,x,y,z,H3[i]);
+B(0,.045,.13,.04,black);B(0,.055,.025,.025,chrome,0,.075);B(0,.012,.03,.045,red,0,.01);
+const blades=[-1,1].map(k=>{const g=new T.Group();H3[1].add(g);box(.009,.11,.006,chrome,0,.055,0,g);add(new T.TorusGeometry(.018,.005,8,16),chrome,k*.015,-.03,0,g);return g});
+B(2,.13,.018,.008,black);for(let i=0;i<14;i++)B(2,.004,.035,.006,black,-.06+i*.009,-.025);
+cyl(.035,.035,.12,red,0,.03,0,H3[3]).rotation.x=Math.PI/2;B(3,.03,.09,.035,black,0,-.035,.02);
+cyl(.03,.03,.11,M(0x4aa3d0,.1,0,{transparent:true,opacity:.7}),0,0,0,H3[4]);B(4,.02,.03,.05,black,0,.07,-.01);
+cyl(.045,.04,.07,chrome,0,0,0,H3[5]);ball(.035,white,0,.045,0,H3[5]);
+B(6,.012,.12,.012,black,0,-.04);B(6,.035,.075,.003,chrome,.015,.055);
+B(7,.14,.1,.025,white);B(7,.14,.015,.028,red,0,-.025);
+cyl(.015,.022,.08,wood,0,-.02,0,H3[8]);cyl(.032,.018,.055,M(0xc9b28a,.9),0,.045,0,H3[8]);const foamTip=ball(.026,white,0,.08,0,H3[8]);
+const ap0=apply;apply=()=>{if(tool==5){loaded=60;return say('Fırçaya köpük alındı. Fırça ile sakala sür.')}if(tool==8&&loaded<=0)return say('Önce köpük kabından köpük al.');ap0();if(tool==8)loaded--;
+if(C&&C.state=='cut')snd(tool)};
+// ödeme
+const bill=box(.16,.005,.08,M(0x4caf70,.8),0,-5,0);
+const act0=action;action=()=>{if(!C||C.state=='pay')return;const was=C.state,m=S.money;act0();if(was=='cut'){const day=new Date().toDateString();if(!S.day||S.day[0]!=day)S.day=[day,0,0];S.day[1]+=S.money-m;S.day[2]++;save();C.state='pay';C.wait=2;C.g.rotation.y=Math.PI;tone(1300,.15,'sine',.1);setTimeout(()=>tone(1750,.3,'sine',.1),150);talk('Eline sağlık usta, buyur ücretin.')}else tone(500,.1,'sine')};
+$('act').onclick=action;
+// taşınabilir eşyalar
+const F={sofa:['Deri kanepe',600,g=>{box(1.4,.3,.6,black,0,.3,0,g);box(1.4,.5,.15,black,0,.65,.25,g);for(const x of[-.75,.75])box(.14,.45,.6,red,x,.45,0,g)},-2,2.8],
+rug:['Halı',200,g=>{box(1.6,.012,1.1,red,0,.008,0,g);box(1.3,.014,.8,black,0,.009,0,g)},0,.3],
+lamp:['Neon lambader',350,g=>{cyl(.18,.2,.04,black,0,.02,0,g);cyl(.02,.02,1.7,chrome,0,.87,0,g);cyl(.04,.04,.6,M(0,1,0,{emissive:0xff2244}),0,1.6,0,g)},2.8,2],
+cab:['Mermer çekmeceli dolap',450,g=>{box(.9,.8,.45,black,0,.4,0,g);box(.96,.06,.5,M(0xe8e6e2,.12,.1),0,.83,0,g);for(let i=0;i<3;i++)box(.3,.03,.03,chrome,0,.2+i*.22,.24,g)},-1,3.6]};
+const obj={};for(const k in F){items.push([k,F[k][0],F[k][1]]);const g=obj[k]=new T.Group();F[k][2](g);sc.add(g)}
+function place(){for(const k in F){const a=S.at[k]||[F[k][3],F[k][4]];obj[k].position.set(a[0],0,a[1]);obj[k].visible=!!S.own[k]&&!S.hide[k]}save()}
+const shop0=shop;shop=()=>{shop0();const e=$('shop');for(const k in F)if(S.own[k])for(const[n,f]of[[' : buraya taşı',()=>{S.at[k]=[pos.x-Math.sin(yaw),pos.z-Math.cos(yaw)];S.hide[k]=0}],[S.hide[k]?' : geri koy':' : kaldır',()=>S.hide[k]=!S.hide[k]]]){const b=document.createElement('button');b.textContent=F[k][0]+n;b.onclick=()=>{f();place();shop()};e.appendChild(b)}};
+// menü
+const menu=document.createElement('div');menu.style.cssText='position:fixed;inset:0;z-index:1;background:linear-gradient(90deg,#000e,#0004);overflow:auto;padding:16px;display:flex;flex-direction:column;gap:7px;touch-action:pan-y';document.body.appendChild(menu);
+function screen(title,list){menu.innerHTML='<h2 style="border-bottom:3px solid #d11f2d">'+title+'</h2>';for(const[n,f]of list){const b=document.createElement('button');b.textContent=n;b.onclick=f;b.style.cssText='max-width:280px;width:100%;flex:none';menu.appendChild(b)}}
+function play(){inMenu=false;menu.style.display='none';pos.set(0,1.65,-.5);yaw=0;pit=-.12;if(!C)customer()}
+function main(){screen('KMY BERBER SIMULATOR<br><small>V4.0</small>',[[S.done?'KAYITLI OYUNA DEVAM':'OYUNA BAŞLA',play],['DÜKKÂNIM',mine],['MAĞAZA',()=>{play();shop();$('shop').style.display='block'}],['AYARLAR',settings]])}
+function mine(){screen('Dükkânım',[]);const i=document.createElement('input');i.value=S.name;i.maxLength=22;i.style.cssText='user-select:text;-webkit-user-select:text;touch-action:auto;font-size:16px;padding:10px;max-width:280px';menu.appendChild(i);const d=S.day&&S.day[0]==new Date().toDateString()?S.day:[0,0,0];
+const info=document.createElement('p');info.textContent=`Kasa ${S.money} ₺. Bugün ${d[2]} müşteri, ${d[1]} ₺ kazanç.`;menu.appendChild(info);
+const b=document.createElement('button');b.textContent='İsmi kaydet';b.onclick=()=>{S.name=i.value.trim()||S.name;save();naming();main()};menu.appendChild(b)}
+function settings(){screen('Ayarlar',[['Ses: '+(sound?'açık':'kapalı'),()=>{sound=!sound;S.mute=sound?0:1;save();settings()}],['Ses düzeyi: %'+Math.round((S.vol??1)*100),()=>{S.vol=((S.vol??1)+.25)%1.25;save();settings()}],['Kamera hızı: '+sens+'x',()=>{sens=sens==2?.5:sens*2;settings()}],['Geri',main]])}
+const home=document.createElement('button');home.textContent='Menü';home.style.cssText='position:fixed;left:14px;bottom:220px';home.onclick=()=>{inMenu=true;using=false;menu.style.display='flex';main()};document.body.appendChild(home);document.body.appendChild(menu);
+const loop0=loop;let pt=0;loop=ms=>{const t=ms/1000,dt=Math.min(.05,t-pt);pt=t;
+if(inMenu){pos.set(Math.sin(t*.2)*2,1.75,1.4+Math.cos(t*.2)*.8);yaw=Math.atan2(pos.x,pos.z+2);pit=-.12}
+let open=0;if(C){const st=C.state,walk=st=='walk',sit=st=='cut'||st=='wait',k=Math.min(1,dt*6);
+C.legs.forEach(([a,b],i)=>{const w=Math.sin(t*7+i*Math.PI)*.5;a.rotation.x+=((walk?w:sit?1.57:0)-a.rotation.x)*k;b.rotation.x+=((walk?-Math.max(0,-w):sit?-1.57:0)-b.rotation.x)*k});
+C.talk=(C.talk||0)-dt;C.h.rotation.y=st=='wait'?Math.sin(t*.8)*.5:0;C.h.rotation.x=C.talk>0?Math.sin(t*14)*.04:0;
+if(walk&&Math.abs(C.g.position.z-4)<1.1&&Math.abs(C.g.position.x-1.8)<1){open=1;if(!C.chime){tone(880,.4,'sine',.08);C.chime=1}}else C.chime=0;
+if(st=='pay'){C.wait-=dt;bill.position.lerpVectors(C.g.position.clone().setY(1.1),pos.clone().setY(1.3),Math.min(1,1-C.wait/2));if(C.wait<=0){C.state='walk';bill.position.y=-5}}}
+door.rotation.y+=(open*1.5-door.rotation.y)*Math.min(1,dt*5);
+H3.forEach((g,i)=>g.visible=i==tool);const on=using?1:0;H3[0].position.x=on*Math.sin(t*90)*.004;
+blades.forEach((b,i)=>b.rotation.z=(i?-1:1)*(.12+on*Math.abs(Math.sin(t*14))*.25));H3[8].position.set(on*Math.cos(t*10)*.02,on*Math.sin(t*10)*.02,0);foamTip.visible=loaded>0;
+loop0(ms)};
+function V3(){naming();place();main()}
+
+// V4: ayna
+const rt=new T.WebGLRenderTarget(2,2);rt.texture.encoding=T.sRGBEncoding;
+const res=new T.Vector2(),mm=new T.ShaderMaterial({uniforms:{t:{value:rt.texture},res:{value:res}},vertexShader:'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'uniform sampler2D t;uniform vec2 res;void main(){vec2 u=gl_FragCoord.xy/res;gl_FragColor=vec4(texture2D(t,vec2(1.-u.x,u.y)).rgb*.93,1.);}'});
+sc.children.forEach(o=>{if(o.material===mirror)o.material=mm});
+const behind=sc.children.filter(o=>o.isMesh&&o.position.z<-3.85),vc=new T.PerspectiveCamera();
+function fit(){onresize0();cam.fov=innerHeight>innerWidth?78:68;cam.updateProjectionMatrix();const k=Math.min(devicePixelRatio,1.5);res.set(innerWidth*k,innerHeight*k);rt.setSize(res.x*.5|0,res.y*.5|0)}
+const onresize0=onresize;onresize=fit;fit();
+// berber karakteri (yalnızca yansımada)
+const me=new T.Group(),sk=M(0xc68e65);sc.add(me);box(.44,.6,.25,black,0,-.55,0,me);box(.3,.45,.02,red,0,-.6,-.14,me);for(const x of[-.28,.28])box(.1,.55,.12,black,x,-.55,0,me);for(const x of[-.12,.12])box(.16,.8,.18,M(0x222a38),x,-1.25,0,me);ball(.15,sk,0,-.05,.02,me);ball(.155,M(0x15100c),0,0,.045,me);me.visible=false;
+const draw=rn.render.bind(rn);rn.render=(a,c)=>{if(c===cam){vc.fov=cam.fov;vc.aspect=cam.aspect;vc.updateProjectionMatrix();vc.position.set(pos.x,pos.y,-7.75-pos.z);vc.rotation.set(pit,Math.PI-yaw,0,'YXZ');
+me.position.copy(pos);me.rotation.y=yaw;me.visible=true;behind.forEach(o=>o.visible=false);rn.setRenderTarget(rt);draw(a,vc);rn.setRenderTarget(null);behind.forEach(o=>o.visible=true);me.visible=false}draw(a,c)};
+// sesler
+let nb,lastS=0;function noise(type,f,dur,vol=.15,delay=0){if(!sound||!window.AudioContext)return;AC=AC||new AudioContext();if(!nb){nb=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=R()*2-1}
+const n=AC.createBufferSource(),q=AC.createBiquadFilter(),g=AC.createGain(),t=AC.currentTime+delay;n.buffer=nb;q.type=type;q.frequency.value=f;g.gain.setValueAtTime(vol*(S.vol??1)+.0001,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);n.connect(q);q.connect(g);g.connect(AC.destination);n.start(t,R()*.4,dur)}
+function snd(i){const now=Date.now();if(i&&now-lastS<280)return;lastS=now;
+if(i==0){tone(115,.16,'sawtooth',.06);noise('bandpass',2500,.14,.05)}else if(i==1){noise('highpass',5000,.04,.3);noise('highpass',3500,.05,.3,.12)}else if(i==2||i==8)for(let k=0;k<4;k++)noise('bandpass',i==2?2800:700,.05,.12,k*.05);
+else if(i==3){noise('lowpass',1100,.35,.25);tone(190,.3,'triangle')}else if(i==4)noise('highpass',3000,.2,.2);else if(i==5)for(let k=0;k<4;k++)tone(250+R()*300,.08,'sine',.07);else if(i==6)noise('bandpass',4200,.22,.18);else noise('lowpass',500,.25,.3)}
+addEventListener('pointerdown',()=>AC&&AC.resume());
+// konuşma
+talk=(t,barber)=>{if(C&&!barber)C.talk=Math.max(1,t.length*.07);if(sound&&window.speechSynthesis){const u=new SpeechSynthesisUtterance(t);u.lang='tr-TR';u.volume=Math.min(1,S.vol??1);u.pitch=barber?.8:C?C.pitch:1;u.rate=barber||!C?1:C.rate;speechSynthesis.speak(u)}else tone(barber?150:320,.12,'triangle')};
+const tb=document.createElement('button'),dl=document.createElement('div');tb.id='talk';tb.textContent='KONUŞ';dl.id='dlg';dl.className='p';document.body.appendChild(tb);document.body.appendChild(dl);
+function line(t,opts){talk(t);dl.style.display='block';dl.innerHTML='<b>Müşteri:</b> '+t;for(const[n,f]of opts){const b=document.createElement('button');b.textContent=n;b.onclick=()=>{talk(n,true);f()};dl.appendChild(b)}}
+const close=()=>dl.style.display='none';
+const types=[{n:'kibar',pitch:1.1,rate:.95,pat:90,hi:['Selamünaleyküm usta, müsaitseniz bir tıraş olacaktım.','Hayırlı işler ustam, nasılsınız?'],end:'Zahmet olacak, teşekkür ederim.'},{n:'aceleci',pitch:1.3,rate:1.25,pat:40,hi:['Usta selam, acelem var, hızlı olur mu?','Abi toplantıya yetişeceğim.'],end:'Hadi ustam, saat işliyor.'},{n:'sohbetçi',pitch:.75,rate:.9,pat:120,hi:['Ooo usta, mahallede herkes seni anlatıyor.','Havalar da bir soğudu, değil mi usta?'],end:'Sen başla, ben maçı anlatayım.'}];
+const asks={'Klasik kısa':'Klasik olsun, yanlar kısa, üstler düzgün dursun.','Asker tıraşı':'Asker tıraşı yap usta, hepsi kısa olsun.','Fade':'Fade istiyorum, yanlar dipten, üstler kalsın.','Modern pompadour':'Üstü kabarık, yanı kısa, modern bir şey olsun.','Uzun üst':'Yanları biraz alalım, üstler çok kısalmasın.'};
+function chat(){const c=C;if(c.state=='cut'){const q=score().total;return line(q>75?'Aynada gördüm, ellerine sağlık, çok iyi olmuş!':q>45?'Fena değil usta, biraz daha düzeltelim.':'Daha istediğim gibi değil usta.',[['Aynadan bakın, devam ediyorum.',close]])}
+line(pick(c.p.hi),[[pick(['Aleykümselam, hoş geldiniz!','Aleykümselam, buyurun.']),()=>line(asks[c.st[0]],[[pick(['Tabii, nasıl isterseniz.','Emrin olur.']),()=>line(c.beard?'Bir de sakalı alalım.':'Sakala dokunma, o kalsın.',[['Hemen başlayalım.',()=>line(c.p.end,[['Koltuğa buyurun.',()=>{close();c.talked=true;action()}]])]])]])]])}
+tb.onclick=chat;
+const act1=action;action=()=>{if(C&&C.state=='wait'&&!C.talked)return say('Önce yanına gidip konuş.');if(C&&C.state=='cut'&&!C.apron){C.apron=cyl(.12,.4,.6,black,0,.95,-.03,C.g);noise('lowpass',600,.4,.3);return}close();act1()};$('act').onclick=action;
+const ap1=apply;apply=()=>{if(C&&C.state=='cut'&&!C.apron)return say('Önce Önlük butonuna bas.');ap1()};
+const loop1=loop;let pv=0,stepT=0,wasOpen=0;loop=ms=>{const dt=Math.min(.05,ms/1000-pv);pv=ms/1000;const c=C;
+if(c&&!c.p){c.p=pick(types);c.pitch=c.p.pitch+R()*.2-.1;c.rate=c.p.rate;c.w=0;c.g.scale.setScalar(.95+R()*.08)}
+loop1(ms);
+if(c&&c===C){if(c.state=='wait'&&!inMenu&&(c.w+=dt)>c.p.pat)c.pen=Math.min(20,c.pen+dt*.3);
+c.mouth.scale.y=c.talk>0?1+Math.abs(Math.sin(ms*.018))*3:1;
+if(c.state=='cut'&&!c.sat){c.sat=1;tone(90,.7,'sawtooth',.05)}}
+const walking=C&&C.state=='walk';if((walking||mx||my)&&!inMenu&&(stepT-=dt)<0){stepT=.45;noise('lowpass',220,.08,.35)}
+const open=door.rotation.y>.3?1:0;if(open!=wasOpen){wasOpen=open;noise('lowpass',open?900:250,open?.5:.12,.3)}
+const near=C&&(C.state=='wait'||C.state=='cut')&&!inMenu&&Math.hypot(pos.x-C.g.position.x,pos.z-C.g.position.z)<1.8;
+tb.style.display=near&&dl.style.display!='block'?'block':'none';if(!near)close();
+if(C&&!C.talked)$('task').innerHTML='Müşteriye yaklaş ve KONUŞ';
+if(C&&C.state=='cut'&&!C.apron)$('act').textContent='Önlük'};
+toolUI();V3();requestAnimationFrame(loop);
+</script></body></html>
